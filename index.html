@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tokkon 7 - Arena Edition</title>
+    <style>
+        :root {
+            --p1-color: #00e5ff;
+            --p2-color: #ff0055;
+            --rage: #ffaa00;
+            --glass: rgba(0, 0, 0, 0.6);
+            --border-glass: rgba(255, 255, 255, 0.15);
+        }
+
+        body {
+            margin: 0;
+            background: #000;
+            color: #fff;
+            font-family: 'Segoe UI', sans-serif;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            user-select: none;
+        }
+
+        #game-stage {
+            position: relative;
+            width: 1300px;
+            height: 600px;
+            /* Latar Belakang Baru: Menggunakan gambar Dojo Jepang yang lebih stabil */
+            background-color: #1a0f0f; /* Fallback color jika gambar gagal */
+            background-image: 
+                linear-gradient(to bottom, rgba(0,0,0,0.1), rgba(0,0,0,0.8)),
+                url('https://images.unsplash.com/photo-1542332213-31f87348057f?auto=format&fit=crop&q=80&w=1300'); 
+            background-size: cover;
+            background-position: center bottom;
+            border: 2px solid #333;
+            overflow: hidden;
+            box-shadow: 0 0 100px rgba(0,0,0,1);
+        }
+
+        /* HUD */
+        .hud {
+            position: absolute;
+            top: 25px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            padding: 0 60px;
+            box-sizing: border-box;
+            z-index: 100;
+        }
+
+        .hp-section {
+            width: 42%;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .player-label {
+            font-size: 0.75rem;
+            font-weight: 900;
+            letter-spacing: 3px;
+            text-shadow: 2px 2px 4px #000;
+        }
+
+        .hp-container {
+            height: 22px;
+            background: rgba(0,0,0,0.8);
+            border: 1px solid var(--border-glass);
+            position: relative;
+            overflow: hidden;
+            transform: skewX(-15deg);
+        }
+
+        .hp-ghost {
+            position: absolute;
+            top: 0;
+            height: 100%;
+            background: #fff;
+            opacity: 0.3;
+            transition: width 0.8s ease-out;
+            z-index: 1;
+        }
+
+        .hp-fill {
+            position: relative;
+            height: 100%;
+            width: 100%;
+            transition: width 0.2s ease-out;
+            z-index: 2;
+        }
+
+        #p1-hp-fill { background: linear-gradient(90deg, #0044ff, var(--p1-color)); }
+        #p2-hp-fill { background: linear-gradient(90deg, var(--p2-color), #880000); }
+
+        .timer-box {
+            width: 70px;
+            height: 70px;
+            background: #000;
+            border: 3px solid #fff;
+            border-radius: 4px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2.5rem;
+            font-weight: 900;
+            margin: -10px 30px 0;
+            transform: rotate(-2deg);
+        }
+
+        /* KARAKTER LEBIH KECIL & DINAMIS */
+        .fighter {
+            position: absolute;
+            bottom: 60px; /* Menyesuaikan dengan lantai gambar dojo */
+            width: 160px; 
+            height: 280px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            transition: transform 0.12s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        }
+
+        .fighter-body {
+            width: 100%;
+            height: 100%;
+            animation: idle 2.5s infinite ease-in-out;
+        }
+
+        @keyframes idle {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        #p1 { left: 20%; }
+        #p2 { right: 20%; transform: scaleX(-1); }
+
+        /* Serangan */
+        .sword { transition: transform 0.1s ease; transform-origin: bottom center; }
+        .attacking-jab .sword { transform: rotate(-115deg) scaleY(1.3) translate(20px, -40px); }
+        .attacking-kick .leg-front { transform: rotate(-90deg) scaleX(1.6); }
+
+        /* OVERLAYS */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle, rgba(0,0,0,0.85), rgba(0,0,0,1));
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 500;
+            backdrop-filter: blur(8px);
+        }
+
+        .hidden { display: none !important; }
+
+        .title-text {
+            font-size: 7rem;
+            font-weight: 900;
+            font-style: italic;
+            background: linear-gradient(#fff, #999);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin: 0;
+        }
+
+        /* DAMAGE EFFECT */
+        .damage-popup {
+            position: absolute;
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: #fff;
+            text-shadow: 0 0 10px #f00;
+            pointer-events: none;
+            z-index: 200;
+            animation: bounceOut 0.5s ease-out forwards;
+        }
+
+        @keyframes bounceOut {
+            0% { transform: scale(0.3); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: translateY(-100px) scale(1); opacity: 0; }
+        }
+
+        /* UI BUTTONS */
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            z-index: 100;
+        }
+
+        .btn {
+            background: rgba(0,0,0,0.8);
+            border: 1px solid #555;
+            color: #fff;
+            padding: 10px 25px;
+            font-size: 0.7rem;
+            letter-spacing: 2px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: 0.2s;
+        }
+
+        .btn:hover { background: #fff; color: #000; border-color: #fff; }
+        .btn-rage { border-color: var(--rage); color: var(--rage); display: none; }
+
+        .blocking { filter: brightness(2) contrast(1.2) drop-shadow(0 0 15px #fff); }
+        .stunned { filter: grayscale(1) brightness(0.5); }
+    </style>
+</head>
+<body>
+
+    <div id="game-stage">
+        <!-- Start Screen -->
+        <div id="start-overlay" class="overlay">
+            <h1 class="title-text">TOKKON 7</h1>
+            <p style="letter-spacing: 12px; color: #aaa; margin-top: -10px;">KYOTO DOJO ARENA</p>
+            <button class="btn" onclick="initBattle()" style="margin-top: 40px; padding: 15px 50px; font-weight: bold;">GET READY FOR THE NEXT BATTLE</button>
+        </div>
+
+        <!-- KO Screen -->
+        <div id="end-overlay" class="overlay hidden">
+            <h1 id="result-text" style="font-size: 8rem; color: #fff; font-style: italic; text-shadow: 0 0 30px #f00;">K.O.</h1>
+            <button class="btn" onclick="location.reload()">REMATCH</button>
+        </div>
+
+        <!-- HUD -->
+        <div class="hud">
+            <div class="hp-section">
+                <div class="player-label" style="text-align: right; color: var(--p1-color);">CYBORG SAMURAI</div>
+                <div class="hp-container">
+                    <div id="p1-hp-ghost" class="hp-ghost" style="width: 100%; right: 0;"></div>
+                    <div id="p1-hp-fill" class="hp-fill" style="width: 100%; float: right;"></div>
+                </div>
+            </div>
+            
+            <div class="timer-box" id="timer">60</div>
+
+            <div class="hp-section">
+                <div class="player-label" style="color: var(--p2-color);">DEMON SWORDSMAN</div>
+                <div class="hp-container">
+                    <div id="p2-hp-ghost" class="hp-ghost" style="width: 100%;"></div>
+                    <div id="p2-hp-fill" class="hp-fill" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- P1 Character -->
+        <div id="p1" class="fighter">
+            <div class="fighter-body">
+                <svg viewBox="0 0 150 250" width="100%" height="100%">
+                    <g class="sword" transform="rotate(-25 60 140)">
+                        <rect x="58" y="0" width="4" height="150" fill="#fff" stroke="#00e5ff" stroke-width="2"/>
+                        <rect x="50" y="135" width="20" height="8" fill="#222"/>
+                    </g>
+                    <rect x="45" y="170" width="15" height="70" fill="#111"/>
+                    <rect class="leg-front" x="80" y="170" width="15" height="70" fill="#222"/>
+                    <path d="M40 80 Q75 65 110 80 L100 170 L50 170 Z" fill="#1a1a1a" stroke="#333"/>
+                    <rect x="62" y="105" width="26" height="35" fill="#00e5ff" opacity="0.3"/>
+                    <rect class="arm" x="20" y="90" width="14" height="80" fill="#1a1a1a" transform="rotate(20 27 90)"/>
+                    <rect class="arm arm-front" x="110" y="90" width="14" height="80" fill="#222" transform="rotate(-20 117 90)"/>
+                    <circle cx="75" cy="45" r="22" fill="#111" stroke="#00e5ff"/>
+                    <rect x="60" y="45" width="30" height="2" fill="#00e5ff"/>
+                </svg>
+            </div>
+        </div>
+
+        <!-- P2 Character -->
+        <div id="p2" class="fighter">
+            <div class="fighter-body">
+                <svg viewBox="0 0 150 250" width="100%" height="100%">
+                    <path d="M75 110 Q10 -20 -50 130 Q10 160 75 130" fill="#110000" stroke="#ff0055" stroke-width="2"/>
+                    <path d="M75 110 Q140 -20 200 130 Q140 160 75 130" fill="#110000" stroke="#ff0055" stroke-width="2"/>
+                    <g class="sword" transform="rotate(-15 60 140)">
+                        <path d="M55 10 L75 10 L82 160 L48 160 Z" fill="#200" stroke="#ff0055" stroke-width="2"/>
+                    </g>
+                    <rect x="50" y="170" width="18" height="70" fill="#000"/>
+                    <rect class="leg-front" x="85" y="170" width="18" height="70" fill="#111"/>
+                    <path d="M40 80 Q75 55 110 80 L105 175 L45 175 Z" fill="#1a0000" stroke="#ff0055"/>
+                    <rect class="arm arm-front" x="115" y="90" width="16" height="90" fill="#200" transform="rotate(-15 123 90)"/>
+                    <path d="M50 45 L75 15 L100 45 L75 75 Z" fill="#000" stroke="#ff0055"/>
+                    <circle cx="75" cy="45" r="4" fill="#ff0055"/>
+                </svg>
+            </div>
+        </div>
+
+        <!-- Controls UI -->
+        <div class="controls">
+            <button class="btn" onclick="handleAttack('p1', 'p2', 15, 'JAB')">SLASH [J]</button>
+            <button class="btn" onclick="handleAttack('p1', 'p2', 30, 'KICK')">HEAVY [K]</button>
+            <button id="p1-rage-btn" class="btn btn-rage" onclick="handleAttack('p1', 'p2', 80, 'RAGE')">RAGE ART [R]</button>
+            <button class="btn" onmousedown="setBlock('p1', true)" onmouseup="setBlock('p1', false)">GUARD [SPACE]</button>
+        </div>
+    </div>
+
+    <script>
+        const MAX_HP = 300;
+        const RAGE_THRESHOLD = MAX_HP * 0.35;
+
+        const state = {
+            active: false,
+            time: 60,
+            p1: { hp: MAX_HP, blocking: false, stun: false },
+            p2: { hp: MAX_HP, blocking: false, stun: false }
+        };
+
+        function initBattle() {
+            document.getElementById('start-overlay').classList.add('hidden');
+            state.active = true;
+            runTimer();
+            runAI();
+            bindKeys();
+        }
+
+        function bindKeys() {
+            window.addEventListener('keydown', e => {
+                if(!state.active || state.p1.stun) return;
+                const key = e.key.toLowerCase();
+                if(key === 'j') handleAttack('p1', 'p2', 15, 'JAB');
+                if(key === 'k') handleAttack('p1', 'p2', 30, 'KICK');
+                if(key === 'r' && state.p1.hp < RAGE_THRESHOLD) handleAttack('p1', 'p2', 80, 'RAGE');
+                if(key === ' ') setBlock('p1', true);
+            });
+            window.addEventListener('keyup', e => {
+                if(e.key === ' ') setBlock('p1', false);
+            });
+        }
+
+        function setBlock(playerId, isBlocking) {
+            state[playerId].blocking = isBlocking;
+            const el = document.getElementById(playerId);
+            if(isBlocking) el.classList.add('blocking');
+            else el.classList.remove('blocking');
+        }
+
+        function handleAttack(attackerId, targetId, baseDamage, type) {
+            if(!state.active || state[attackerId].stun) return;
+
+            const attackerEl = document.getElementById(attackerId);
+            const targetEl = document.getElementById(targetId);
+            const isP1 = attackerId === 'p1';
+
+            attackerEl.classList.add(type === 'KICK' ? 'attacking-kick' : 'attacking-jab');
+
+            // AI dynamic blocking
+            if (attackerId === 'p1' && !state.p2.stun && Math.random() > 0.5) {
+                setBlock('p2', true);
+                setTimeout(() => setBlock('p2', false), 350);
+            }
+
+            const moveX = isP1 ? 600 : -600;
+            attackerEl.style.transform = `translateX(${moveX}px) ${isP1 ? '' : 'scaleX(-1)'}`;
+
+            setTimeout(() => {
+                let damage = baseDamage;
+                if(state[targetId].blocking) {
+                    damage = Math.floor(baseDamage * 0.05);
+                    attackerEl.style.transform = `translateX(${moveX/2}px) ${isP1 ? '' : 'scaleX(-1)'}`;
+                    state[attackerId].stun = true;
+                    attackerEl.classList.add('stunned');
+                    setTimeout(() => {
+                        state[attackerId].stun = false;
+                        attackerEl.classList.remove('stunned');
+                    }, 800);
+                } else {
+                    spawnDamageNumber(targetEl, damage);
+                    screenShake(type === 'RAGE' ? 40 : 12);
+                }
+
+                state[targetId].hp -= damage;
+                if(state[targetId].hp < 0) state[targetId].hp = 0;
+                
+                updateHUD();
+                checkKO();
+
+                setTimeout(() => {
+                    attackerEl.style.transform = isP1 ? '' : 'scaleX(-1)';
+                    attackerEl.classList.remove('attacking-kick', 'attacking-jab');
+                }, 150);
+            }, 100);
+        }
+
+        function runAI() {
+            if(!state.active) return;
+            setTimeout(() => {
+                if(!state.active || state.p2.stun) return runAI();
+                if (Math.random() > 0.7) handleAttack('p2', 'p1', 18, 'JAB');
+                else if (Math.random() > 0.88) handleAttack('p2', 'p1', 35, 'KICK');
+                runAI();
+            }, Math.random() * 700 + 400);
+        }
+
+        function spawnDamageNumber(el, damage) {
+            const rect = el.getBoundingClientRect();
+            const div = document.createElement('div');
+            div.className = 'damage-popup';
+            div.innerText = damage;
+            div.style.left = (rect.left + 40) + 'px';
+            div.style.top = (rect.top + 40) + 'px';
+            document.getElementById('game-stage').appendChild(div);
+            setTimeout(() => div.remove(), 500);
+        }
+
+        function screenShake(intensity) {
+            const stage = document.getElementById('game-stage');
+            stage.style.transform = `translate(${(Math.random()-0.5)*intensity}px, ${(Math.random()-0.5)*intensity}px)`;
+            setTimeout(() => stage.style.transform = 'translate(0,0)', 50);
+        }
+
+        function updateHUD() {
+            const p1P = (state.p1.hp / MAX_HP) * 100;
+            const p2P = (state.p2.hp / MAX_HP) * 100;
+            document.getElementById('p1-hp-fill').style.width = p1P + '%';
+            document.getElementById('p2-hp-fill').style.width = p2P + '%';
+            setTimeout(() => {
+                document.getElementById('p1-hp-ghost').style.width = p1P + '%';
+                document.getElementById('p2-hp-ghost').style.width = p2P + '%';
+            }, 600);
+            if(state.p1.hp < RAGE_THRESHOLD) document.getElementById('p1-rage-btn').style.display = 'block';
+        }
+
+        function runTimer() {
+            const interval = setInterval(() => {
+                if(!state.active) return clearInterval(interval);
+                state.time--;
+                document.getElementById('timer').innerText = state.time;
+                if(state.time <= 0) resolveKO();
+            }, 1000);
+        }
+
+        function checkKO() {
+            if(state.p1.hp <= 0 || state.p2.hp <= 0) resolveKO();
+        }
+
+        function resolveKO() {
+            state.active = false;
+            document.getElementById('end-overlay').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
